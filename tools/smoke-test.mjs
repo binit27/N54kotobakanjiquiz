@@ -203,6 +203,9 @@ ok($("#quiz-progress").textContent.includes("Q 1"), "still on Q1 after Enter",
 // Q1 by keyboard: correct key -> feedback -> auto-advance after 800ms.
 pressKey(String($$(".choice").findIndex((c) => c.dataset.correct === "true") + 1));
 ok(!$("#quiz-feedback").hidden, "Q1 feedback after key press");
+const pm1 = $("#quiz-prompt .prompt-meaning");
+ok(Boolean(pm1) && !pm1.hidden && pm1.textContent.trim().startsWith("—"),
+  "meaning shown beside the kanji after a correct answer", pm1 && pm1.textContent);
 await sleep(950);
 ok($("#quiz-progress").textContent.includes("Q 2"), "correct answer auto-advances",
   $("#quiz-progress").textContent);
@@ -211,6 +214,7 @@ checkQuestion(1);
 const q2Missed = targetsFor(promptMain(), set1Entries);
 pressKey(String($$(".choice").findIndex((c) => c.dataset.correct === "false") + 1));
 ok(!$("#quiz-feedback").hidden, "Q2 feedback after wrong key");
+ok($("#quiz-prompt .prompt-meaning").hidden, "meaning stays hidden after a wrong answer");
 await sleep(950);
 ok($("#quiz-progress").textContent.includes("Q 2"), "wrong answer does not auto-advance",
   $("#quiz-progress").textContent);

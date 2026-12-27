@@ -416,6 +416,7 @@
       (quiz.score ? " · " + quiz.score + " correct" : "");
     $("#quiz-kind").textContent = q.kind;
     $("#quiz-prompt").innerHTML = esc(q.prompt) +
+      '<span class="prompt-meaning" hidden></span>' +
       '<span class="prompt-sub">' + esc(q.promptSub) + "</span>";
     var box = $("#quiz-choices");
     box.innerHTML = "";
@@ -455,6 +456,11 @@
     if (right) {
       quiz.score++;
       q.targets.forEach(markKnown);
+      var pm = $("#quiz-prompt .prompt-meaning");
+      if (pm) {
+        pm.textContent = "— " + (q.vocab ? q.vocab.g : q.entry.meaning);
+        pm.hidden = false;
+      }
     } else {
       q.targets.forEach(markMissed);
       q.targets.forEach(function (n) {
