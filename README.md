@@ -11,8 +11,11 @@ Live site: https://binit27.github.io/N54kotobakanjiquiz/
   book (no locking — pick any set). Sets 1–12 are N5 (kanji 1–120), sets 13–32 are N4.
 - **Flashcards.** Tap a card to flip it: readings, meaning, kotoba words and a sentence.
   Mark **Know** or **Don't know**; don't-knows come back until you know them.
-- **Multiple-choice quiz.** One question per kanji, mixing meaning, reading, and kotoba
-  questions. Immediate feedback with an explanation. No typing required.
+- **Multiple-choice quiz.** One question per kanji, mixing single-kanji readings and
+  kotoba built from the set's kanji (e.g. 手紙 tegami, from 手+紙）. All choices are kana
+  readings — no English options — so you practice reading, not just meaning. Feedback
+  decomposes compound words into their kanji. Keys `1`–`4` also select answers; a correct
+  answer advances automatically, a wrong one stays for the explanation.
 - **Review missed.** Anything you miss (in either mode) goes into a review deck you can
   drill from the home screen until it sticks.
 

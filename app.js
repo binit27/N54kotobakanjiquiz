@@ -9,6 +9,22 @@
   var ENTRIES = DATA.entries;
   var BY_N = {};
   ENTRIES.forEach(function (e) { BY_N[e.n] = e; });
+  var BY_KANJI = {};
+  ENTRIES.forEach(function (e) { BY_KANJI[e.kanji] = e; });
+
+  /* Every kotoba in the dataset, deduped by word+reading. A word may be
+     filed under only one of its kanji (e.g. tegami under kami, not te),
+     so quiz eligibility searches this pool by word content. */
+  var ALL_VOCAB = [];
+  (function () {
+    var seen = {};
+    ENTRIES.forEach(function (e) {
+      (e.vocab || []).forEach(function (v) {
+        var key = v.w + "\u0000" + v.r;
+        if (!seen[key]) { seen[key] = true; ALL_VOCAB.push(v); }
+      });
+    });
+  })();
 
   var SET_SIZE = 10;
   var SET_COUNT = Math.ceil(ENTRIES.length / SET_SIZE); // 32
@@ -237,44 +253,94 @@
     if (out.length < 3) out = out.concat(distractorPool(ENTRIES, entry, texts, forbidden.concat(out)).slice(0, 3 - out.length));
     return out.slice(0, 3);
   }
+  function hasKanji(s) { return /[\u3400-\u4DBF\u4E00-\u9FFF]/.test(s); }
+  /* A vocab word usable as a quiz prompt: written with kanji, more than one
+     character, and not already spelled out in kana. */
+  function usableVocab(v) {
+    return Boolean(v && v.w && v.r && v.w.length > 1 && hasKanji(v.w) &&
+      v.w.replace(/\s+/g, "") !== v.r.replace(/\s+/g, ""));
+  }
+  function wordKanjiEntries(w) {
+    var out = [], seen = {};
+    w.split("").forEach(function (ch) {
+      if (BY_KANJI[ch] && !seen[ch]) { seen[ch] = true; out.push(BY_KANJI[ch]); }
+    });
+    return out;
+  }
+  function vocabScore(v, deckSet) {
+    var setCount = 0, total = 0;
+    v.w.split("").forEach(function (ch) {
+      if (hasKanji(ch)) total++;
+      if (deckSet[ch]) setCount++;
+    });
+    return setCount * 10 + total * 2 + (v.w.length > 1 ? 1 : 0);
+  }
+  /* All vocab containing this kanji, best first. Eligibility is by word
+     content, wherever the word happens to be filed in the dataset. */
+  function vocabCandidates(entry, deckSet) {
+    var list = ALL_VOCAB.filter(function (v) {
+      return usableVocab(v) && v.w.indexOf(entry.kanji) !== -1;
+    });
+    list = shuffle(list);
+    list.sort(function (a, b) { return vocabScore(b, deckSet) - vocabScore(a, deckSet); });
+    return list;
+  }
+  function readingDistractors(pool, forbidden) {
+    var seen = {}, out = [];
+    forbidden.forEach(function (t) { seen[t] = true; });
+    shuffle(pool).forEach(function (v) {
+      if (out.length >= 3) return;
+      if (v.r && !seen[v.r]) { seen[v.r] = true; out.push(v.r); }
+    });
+    return out;
+  }
   function explainHTML(e, vocabItem) {
     var html = "";
     var rs = allReadingTexts(e);
     if (rs.length) html += "<p>" + esc(e.kanji) + " — " + esc(rs.join("、")) + " · " + esc(e.meaning) + "</p>";
     if (vocabItem) {
-      html += "<p><strong>" + esc(vocabItem.w) + "</strong>（" + esc(vocabItem.r) + "）— " + esc(vocabItem.g) + "</p>" +
-        sentenceHTML(vocabItem);
+      html += "<p><strong>" + esc(vocabItem.w) + "</strong>（" + esc(vocabItem.r) + "）— " + esc(vocabItem.g) + "</p>";
+      var parts = wordKanjiEntries(vocabItem.w).map(function (c) {
+        return esc(c.kanji) + "「" + esc(primaryReading(c)) + "」 " + esc(c.meaning);
+      });
+      if (parts.length > 1) html += '<p class="muted">' + parts.join(" + ") + "</p>";
+      html += sentenceHTML(vocabItem);
     }
     return html;
   }
   function buildQuestions(entries) {
+    var deckSet = {};
+    entries.forEach(function (e) { deckSet[e.kanji] = true; });
+    /* Set pool: every usable vocab containing at least one kanji from this deck. */
+    var pool = ALL_VOCAB.filter(function (v) {
+      return usableVocab(v) && v.w.split("").some(function (ch) { return deckSet[ch]; });
+    });
+    var usedWords = {};
     return entries.map(function (e) {
-      var types = ["meaning"];
-      if (readingsOf(e).length) types.push("reading");
-      if (e.vocab && e.vocab.length) types.push("kotoba");
-      var type = types[Math.floor(Math.random() * types.length)];
-      if (type === "reading") {
-        var correct = primaryReading(e);
-        var ds = fillDistractors(entries, e, primaryReading, allReadingTexts(e).concat([correct]));
-        return { entry: e, type: type, prompt: e.kanji, promptSub: "kanji #" + e.n,
-          kind: "Choose the reading", correct: correct, choices: shuffle([correct].concat(ds)) };
+      var candidates = vocabCandidates(e, deckSet);
+      var fresh = candidates.filter(function (v) { return !usedWords[v.w + "\u0000" + v.r]; });
+      if (fresh.length && Math.random() < 0.5) {
+        var v = fresh[0];
+        usedWords[v.w + "\u0000" + v.r] = true;
+        var ds = readingDistractors(pool, [v.r]);
+        if (ds.length < 3) ds = ds.concat(readingDistractors(ALL_VOCAB, [v.r].concat(ds))).slice(0, 3);
+        var targets = [e.n];
+        wordKanjiEntries(v.w).forEach(function (c) {
+          if (targets.indexOf(c.n) === -1) targets.push(c.n);
+        });
+        return { entry: e, type: "kotoba", vocab: v, targets: targets,
+          prompt: v.w, promptSub: "kotoba for #" + e.n + " " + e.kanji,
+          kind: "Choose the reading", correct: v.r, choices: shuffle([v.r].concat(ds)) };
       }
-      if (type === "kotoba") {
-        var v = e.vocab[Math.floor(Math.random() * e.vocab.length)];
-        var poolTexts = function (x) {
-          if (!x.vocab || !x.vocab.length) return "";
-          return x.vocab[Math.floor(Math.random() * x.vocab.length)].g;
-        };
-        var kds = fillDistractors(entries, e, poolTexts, [v.g]);
-        return { entry: e, type: type, vocab: v, prompt: v.w, promptSub: "kotoba for #" + e.n + " " + e.kanji,
-          kind: "What does this kotoba mean?", correct: v.g, choices: shuffle([v.g].concat(kds)) };
-      }
-      var mds = fillDistractors(entries, e, function (x) { return x.meaning; }, [e.meaning]);
-      return { entry: e, type: type, prompt: e.kanji, promptSub: "kanji #" + e.n,
-        kind: "Choose the meaning", correct: e.meaning, choices: shuffle([e.meaning].concat(mds)) };
+      var correct = primaryReading(e);
+      var sds = fillDistractors(entries, e, primaryReading, allReadingTexts(e).concat([correct]));
+      return { entry: e, type: "reading", featured: candidates[0] || null, targets: [e.n],
+        prompt: e.kanji, promptSub: "kanji #" + e.n,
+        kind: "Choose the reading", correct: correct, choices: shuffle([correct].concat(sds)) };
     });
   }
   function startQuiz() {
+    clearQuizTimer();
     lastMode = "quiz";
     quiz = { questions: shuffle(buildQuestions(deck._entries)), idx: 0, score: 0, missed: [] };
     $("#quiz-title").textContent = deckTitle(deck);
@@ -291,19 +357,30 @@
       '<span class="prompt-sub">' + esc(q.promptSub) + "</span>";
     var box = $("#quiz-choices");
     box.innerHTML = "";
-    q.choices.forEach(function (c) {
+    q.choices.forEach(function (c, i) {
       var b = document.createElement("button");
       b.className = "choice";
-      b.textContent = c;
+      var num = document.createElement("span");
+      num.className = "choice-num";
+      num.textContent = String(i + 1);
+      b.appendChild(num);
+      b.appendChild(document.createTextNode(c));
       b.dataset.correct = c === q.correct ? "true" : "false";
       b.addEventListener("click", function () { answerQuestion(q, b); });
       box.appendChild(b);
     });
+    quiz.answered = false;
     var fb = $("#quiz-feedback");
     fb.hidden = true; fb.innerHTML = "";
     $("#btn-quiz-next").hidden = true;
   }
+  var quizTimer = null;
+  function clearQuizTimer() {
+    if (quizTimer) { clearTimeout(quizTimer); quizTimer = null; }
+  }
   function answerQuestion(q, btn) {
+    if (quiz.answered) return;
+    quiz.answered = true;
     var right = btn.dataset.correct === "true";
     var buttons = $("#quiz-choices").querySelectorAll(".choice");
     buttons.forEach(function (b) {
@@ -313,19 +390,33 @@
     });
     if (right) {
       quiz.score++;
-      markKnown(q.entry.n);
+      q.targets.forEach(markKnown);
     } else {
-      markMissed(q.entry.n);
-      if (quiz.missed.indexOf(q.entry.n) === -1) quiz.missed.push(q.entry.n);
+      q.targets.forEach(markMissed);
+      q.targets.forEach(function (n) {
+        if (quiz.missed.indexOf(n) === -1) quiz.missed.push(n);
+      });
     }
     var fb = $("#quiz-feedback");
     fb.innerHTML = '<span class="fb-verdict ' + (right ? "ok" : "no") + '">' +
       (right ? "Correct" : "Not quite") + '</span><div class="fb-explain">' +
-      explainHTML(q.entry, q.vocab) + "</div>";
+      explainHTML(q.entry, q.vocab || q.featured) + "</div>";
     fb.hidden = false;
     var next = $("#btn-quiz-next");
     next.textContent = quiz.idx + 1 >= quiz.questions.length ? "See results" : "Next";
     next.hidden = false;
+    if (right) {
+      var qz = quiz, atIdx = quiz.idx;
+      clearQuizTimer();
+      quizTimer = setTimeout(function () {
+        quizTimer = null;
+        if (quiz === qz && quiz.idx === atIdx &&
+            !document.getElementById("view-quiz").hidden) {
+          quiz.idx++;
+          renderQuestion();
+        }
+      }, 800);
+    }
   }
   function finishQuiz() {
     var total = quiz.questions.length;
@@ -350,7 +441,7 @@
   }
 
   /* ---------- wiring ---------- */
-  function goHome() { renderHome(); }
+  function goHome() { clearQuizTimer(); renderHome(); }
 
   document.querySelectorAll("[data-home]").forEach(function (b) {
     b.addEventListener("click", goHome);
@@ -370,8 +461,17 @@
   $("#btn-dunno").addEventListener("click", flashDontKnow);
   $("#btn-quiz-next").addEventListener("click", function () {
     if (!quiz) return;
+    clearQuizTimer();
     quiz.idx++;
     renderQuestion();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!quiz || quiz.answered || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (document.getElementById("view-quiz").hidden) return;
+    var idx = ["1", "2", "3", "4"].indexOf(e.key);
+    if (idx === -1) return;
+    var btn = $("#quiz-choices").querySelectorAll(".choice")[idx];
+    if (btn && !btn.disabled) answerQuestion(quiz.questions[quiz.idx], btn);
   });
   $("#btn-result-again").addEventListener("click", function () {
     if (!deck) return;

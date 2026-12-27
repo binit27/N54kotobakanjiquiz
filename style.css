@@ -135,6 +135,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .choice.is-correct { background: var(--know-bg); border-color: var(--know); color: var(--know); font-weight: 700; }
 .choice.is-wrong { background: var(--wrong-bg); border-color: var(--wrong); color: var(--wrong); font-weight: 700; }
 .choice:disabled { cursor: default; opacity: .95; }
+.choice-num {
+  display: inline-block; min-width: 1.4em; text-align: center; margin-right: 10px;
+  padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px;
+  font-size: .8rem; font-weight: 700; color: var(--muted); background: var(--bg);
+  vertical-align: middle;
+}
 .feedback {
   margin-top: 16px; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 14px 16px;
