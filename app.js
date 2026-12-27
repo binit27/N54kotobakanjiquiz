@@ -128,9 +128,10 @@
     var st = state.sets[id] || {};
     var missedHere = list.filter(function (e) { return state.missed.indexOf(e.n) !== -1; }).length;
     var btn = document.createElement("button");
-    btn.className = "chip" + (st.quizBest === SET_SIZE || st.flashDone ? " is-done" : "");
+    var perfect = st.quizBestTotal ? st.quizBest === st.quizBestTotal : st.quizBest === SET_SIZE;
+    btn.className = "chip" + (perfect || st.flashDone ? " is-done" : "");
     btn.dataset.set = String(id);
-    var stateText = st.quizBest ? "Best " + st.quizBest + "/10" : (st.flashDone ? "Learned" : "");
+    var stateText = st.quizBest ? "Best " + st.quizBest + "/" + (st.quizBestTotal || SET_SIZE) : (st.flashDone ? "Learned" : "");
     btn.innerHTML =
       '<span class="chip-num">' + id + "</span>" +
       '<span class="chip-range">' + list.length + " kanji</span>" +
@@ -183,7 +184,7 @@
     var best = "";
     if (d.kind === "set") {
       var st = state.sets[d.id] || {};
-      if (st.quizBest) best = "Best quiz so far: " + st.quizBest + " / " + deck._entries.length;
+      if (st.quizBest) best = "Best quiz so far: " + st.quizBest + " / " + (st.quizBestTotal || deck._entries.length);
       else if (st.flashDone) best = "Flashcards finished — try the quiz!";
     }
     $("#mode-best").textContent = best;
@@ -358,29 +359,47 @@
         (deckFiledKeys[v.w + "\u0000" + v.r] ||
          v.w.split("").some(function (ch) { return deckSet[ch]; }));
     });
-    var usedWords = {};
-    return entries.map(function (e) {
-      var candidates = vocabCandidates(e, deckSet);
-      var fresh = candidates.filter(function (v) { return !usedWords[v.w + "\u0000" + v.r]; });
-      if (fresh.length && Math.random() < 0.5) {
-        var v = fresh[0];
-        usedWords[v.w + "\u0000" + v.r] = true;
-        var ds = readingDistractors(pool, [v.r]);
-        if (ds.length < 3) ds = ds.concat(readingDistractors(ALL_VOCAB, [v.r].concat(ds))).slice(0, 3);
-        var targets = [e.n];
-        wordKanjiEntries(v.w).forEach(function (c) {
-          if (targets.indexOf(c.n) === -1) targets.push(c.n);
-        });
-        return { entry: e, type: "kotoba", vocab: v, targets: targets,
-          prompt: v.w, promptSub: "kotoba for #" + e.n + " " + e.kanji,
-          kind: "Choose the reading", correct: v.r, choices: shuffle([v.r].concat(ds)) };
-      }
+    /* One question per word: a word filed with two readings would otherwise
+       appear twice with a different "correct" answer each time. */
+    var seenW = {};
+    pool = pool.filter(function (v) {
+      if (seenW[v.w]) return false;
+      seenW[v.w] = true;
+      return true;
+    });
+    /* One question per kotoba in the pool: the prompt is the word itself and
+       the answer is the word's own reading, so the reading is always the one
+       that fits the context (not a go-on/kun default for a lone kanji). */
+    var questions = pool.map(function (v) {
+      var anchor = null;
+      entries.forEach(function (e) {
+        if (!anchor && v.w.indexOf(e.kanji) !== -1) anchor = e;
+      });
+      var comps = wordKanjiEntries(v.w);
+      if (!anchor) anchor = comps[0] || entries[0];
+      var ds = readingDistractors(pool, [v.r]);
+      if (ds.length < 3) ds = ds.concat(readingDistractors(ALL_VOCAB, [v.r].concat(ds))).slice(0, 3);
+      var targets = [anchor.n];
+      comps.forEach(function (c) {
+        if (targets.indexOf(c.n) === -1) targets.push(c.n);
+      });
+      return { entry: anchor, type: "kotoba", vocab: v, targets: targets,
+        prompt: v.w, promptSub: "kotoba · #" + anchor.n + " " + anchor.kanji,
+        kind: "Choose the reading", correct: v.r, choices: shuffle([v.r].concat(ds)) };
+    });
+    /* Fallback: a deck kanji that never appears inside any pool word still
+       gets one single-kanji question, so every set kanji is tested. */
+    entries.forEach(function (e) {
+      var covered = pool.some(function (v) { return v.w.indexOf(e.kanji) !== -1; });
+      if (covered) return;
       var correct = primaryReading(e);
       var sds = fillDistractors(entries, e, primaryReading, allReadingTexts(e).concat([correct]));
-      return { entry: e, type: "reading", featured: candidates[0] || null, targets: [e.n],
+      var candidates = vocabCandidates(e, deckSet);
+      questions.push({ entry: e, type: "reading", featured: candidates[0] || null, targets: [e.n],
         prompt: e.kanji, promptSub: "kanji #" + e.n,
-        kind: "Choose the reading", correct: correct, choices: shuffle([correct].concat(sds)) };
+        kind: "Choose the reading", correct: correct, choices: shuffle([correct].concat(sds)) });
     });
+    return questions;
   }
   function startQuiz() {
     clearQuizTimer();
@@ -465,13 +484,16 @@
     var total = quiz.questions.length;
     if (deck.kind === "set") {
       var st = setState(deck.id);
-      st.quizBest = Math.max(st.quizBest || 0, quiz.score);
+      if (quiz.score >= (st.quizBest || 0)) {
+        st.quizBest = quiz.score;
+        st.quizBestTotal = total;
+      }
       saveState();
     }
     var missedKanji = quiz.missed.map(function (n) { return BY_N[n].kanji; }).join(" ");
     showResult(deckTitle(deck) + " — quiz",
       '<p class="score">' + quiz.score + " / " + total + "</p>" +
-      (deck.kind === "set" ? '<p class="muted">Best: ' + state.sets[deck.id].quizBest + " / " + total + "</p>" : "") +
+      (deck.kind === "set" ? '<p class="muted">Best: ' + state.sets[deck.id].quizBest + " / " + (state.sets[deck.id].quizBestTotal || total) + "</p>" : "") +
       (missedKanji ? '<p class="missed">Missed: ' + esc(missedKanji) + "</p>" : '<p class="muted">Perfect round.</p>'));
   }
 

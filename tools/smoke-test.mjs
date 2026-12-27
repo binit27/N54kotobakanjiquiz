@@ -117,6 +117,53 @@ DATA.entries.forEach((e) => {
   (e.on || []).forEach((r) => allReadings.add(r.t));
   (e.vocab || []).forEach((v) => allReadings.add(v.r));
 });
+/* Mirror of app.js DIAMOND_KANJI (kanji the book marks beyond N4). */
+const DIAMOND = new Set(String.fromCharCode(
+  0x8a95, 0x5fd9, 0x5bcc, 0x58eb, 0x7a93, 0x7d66, 0x5f53, 0x6b73, 0x6027, 0x5931,
+  0x793c, 0x969b, 0x95a2, 0x5104, 0x6d17, 0x6700, 0x679a, 0x7533, 0x8b70, 0x8449,
+  0x6563, 0x6e2f, 0x80fd, 0x914d, 0x71b1, 0x5316, 0x6cd5, 0x6388, 0x7531, 0x7121,
+  0x4e73, 0x8c5a, 0x756a, 0x99d0, 0x9707, 0x7f8e, 0x8853, 0x4fe1, 0x53f7, 0x5c04,
+  0x5438, 0x9000, 0x5bbf, 0x80b2, 0x4e88, 0x5fa9, 0x5cb8, 0x52d9, 0x75db, 0x5352,
+  0x7d1a, 0x4ed8, 0x5ff5, 0x6cca, 0x6fef, 0x5371
+).split(""));
+/* Replicate the app's quiz pool for set 1: every usable kotoba using a set
+   kanji (anywhere in the word, or filed under a set entry), deduped, plus a
+   fallback single for any set kanji never inside a pool word. */
+const allVocabDedup = (() => {
+  const seen = new Set(), out = [];
+  DATA.entries.forEach((e) => (e.vocab || []).forEach((v) => {
+    const k = v.w + "\u0000" + v.r;
+    if (!seen.has(k)) { seen.add(k); out.push(v); }
+  }));
+  return out;
+})();
+function usableV(v) {
+  return Boolean(v && v.w && v.r && v.w.length > 1 &&
+    /[\u3400-\u4DBF\u4E00-\u9FFF]/.test(v.w) &&
+    v.w.replace(/\s+/g, "") !== v.r.replace(/\s+/g, ""));
+}
+const set1Entries = DATA.entries.slice(0, 10);
+const set1FiledKeys = new Set(
+  set1Entries.flatMap((e) => (e.vocab || []).map((v) => v.w + "\u0000" + v.r))
+);
+const pool1raw = allVocabDedup.filter((v) =>
+  usableV(v) && (set1FiledKeys.has(v.w + "\u0000" + v.r) ||
+    [...v.w].some((ch) => set1Kanji.has(ch))));
+const pool1 = (() => {
+  const seen = new Set(), out = [];
+  pool1raw.forEach((v) => { if (!seen.has(v.w)) { seen.add(v.w); out.push(v); } });
+  return out;
+})();
+const fallback1 = set1Entries.filter((e) => !pool1.some((v) => v.w.includes(e.kanji)));
+const expectedQ1 = pool1.length + fallback1.length;
+/* Kanji marked missed for a wrong answer: the anchor kanji plus every
+   in-book (non-diamond) kanji inside the word. */
+function targetsFor(prompt, deckEntries) {
+  const comps = [...new Set([...prompt].filter((ch) => allKanji.has(ch) && !DIAMOND.has(ch)))];
+  let anchor = deckEntries.find((e) => prompt.includes(e.kanji));
+  if (!anchor) anchor = comps.length ? DATA.entries.find((e) => e.kanji === comps[0]) : deckEntries[0];
+  return new Set([anchor.kanji, ...comps]);
+}
 const seenVocabPrompts = new Set();
 function checkQuestion(i) {
   const right = $(".choice[data-correct='true']");
@@ -143,6 +190,10 @@ set1ExtraVocabKanji.forEach((ch) => {
 });
 click($("#btn-start-quiz"), "quiz button exists");
 ok(visible("view-quiz"), "quiz view shows");
+ok(fallback1.length === 0, "every set 1 kanji appears in a pool word (no fallback singles)");
+ok($("#quiz-progress").textContent.includes(`/ ${expectedQ1}`),
+  `quiz length is all its kotoba (${expectedQ1} = pool ${pool1.length} + fallback ${fallback1.length})`,
+  $("#quiz-progress").textContent);
 // Q1 by keyboard: correct key -> feedback -> auto-advance after 800ms.
 checkQuestion(0);
 pressKey(String($$(".choice").findIndex((c) => c.dataset.correct === "true") + 1));
@@ -152,22 +203,26 @@ ok($("#quiz-progress").textContent.includes("Q 2"), "correct answer auto-advance
   $("#quiz-progress").textContent);
 // Q2 by keyboard: wrong key -> stays put.
 checkQuestion(1);
-const q2Missed = new Set([...promptMain()].filter((ch) => allKanji.has(ch)));
+const q2Missed = targetsFor(promptMain(), set1Entries);
 pressKey(String($$(".choice").findIndex((c) => c.dataset.correct === "false") + 1));
 ok(!$("#quiz-feedback").hidden, "Q2 feedback after wrong key");
 await sleep(950);
 ok($("#quiz-progress").textContent.includes("Q 2"), "wrong answer does not auto-advance",
   $("#quiz-progress").textContent);
 click($("#btn-quiz-next"), "Next after wrong answer");
-// Q3-Q10 by click (immediate Next cancels the auto-advance timer).
-for (let i = 2; i < 10; i++) {
+// Q3 onwards by click (immediate Next cancels the auto-advance timer).
+// Correct answers mark their kanji known, which can clear Q2's miss.
+const clearedBy = new Set();
+for (let i = 2; i < expectedQ1; i++) {
   checkQuestion(i);
+  targetsFor(promptMain(), set1Entries).forEach((ch) => clearedBy.add(ch));
   click($(".choice[data-correct='true']"), "correct choice");
   ok(!$("#quiz-feedback").hidden, `Q${i + 1} shows feedback`);
   click($("#btn-quiz-next"), "Next button");
 }
 ok(visible("view-result"), "quiz ends on the results screen");
-ok($("#result-body").textContent.includes("9 / 10"), "score 9 / 10 reported (Q2 keyed wrong)",
+ok($("#result-body").textContent.includes(`${expectedQ1 - 1} / ${expectedQ1}`),
+  `score ${expectedQ1 - 1} / ${expectedQ1} reported (Q2 keyed wrong)`,
   $("#result-body").textContent);
 
 console.log("\nmissed deck: one wrong answer in set 2");
@@ -176,8 +231,8 @@ openSet(2);
 click($("#btn-start-quiz"), "quiz button (set 2)");
 const missedPrompt = promptMain();
 const expectedMissed = new Set([
-  ...q2Missed,
-  ...[...missedPrompt].filter((ch) => allKanji.has(ch)),
+  ...[...q2Missed].filter((ch) => !clearedBy.has(ch)),
+  ...targetsFor(missedPrompt, DATA.entries.slice(10, 20)),
 ]).size;
 const wrong = $(".choice[data-correct='false']");
 ok(Boolean(wrong), "a wrong choice exists to click");
