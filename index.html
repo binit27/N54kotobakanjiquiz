@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanji 320 Kotoba Quiz — MLC Basic Kanji</title>
+<meta name="description" content="Learn the MLC Basic Kanji 320 in sets of 10, in book order: flashcards with kotoba, then a multiple-choice quiz.">
+<meta name="theme-color" content="#faf9f6">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Kanji 320 <span>Kotoba Quiz</span></h1>
+  <p>MLC Basic Kanji 320 &middot; sets of 10, in book order</p>
+</header>
+
+<main>
+  <!-- Home: set picker -->
+  <section id="view-home">
+    <button id="btn-review" class="review-card" hidden>
+      <span class="review-title">Review missed</span>
+      <span id="review-count" class="review-count"></span>
+      <span class="review-sub">kanji you got wrong, across all sets</span>
+    </button>
+
+    <h2 class="group-title">N5 <small>sets 1&ndash;12 &middot; kanji 1&ndash;120</small></h2>
+    <div id="sets-n5" class="set-grid"></div>
+
+    <h2 class="group-title">N4 <small>sets 13&ndash;32 &middot; kanji 121&ndash;320</small></h2>
+    <div id="sets-n4" class="set-grid"></div>
+
+    <p class="hint">Pick a set, learn it with flashcards, then test yourself with the quiz. No typing &mdash; just tap.</p>
+    <button id="btn-reset" class="linklike">Reset all progress</button>
+  </section>
+
+  <!-- Mode chooser -->
+  <section id="view-mode" hidden>
+    <button class="back" data-home>&larr; Sets</button>
+    <div class="mode-head">
+      <h2 id="mode-title">Set 1</h2>
+      <p id="mode-sub" class="muted"></p>
+      <div id="mode-kanji" class="mode-kanji" aria-hidden="true"></div>
+      <p id="mode-best" class="muted"></p>
+    </div>
+    <button id="btn-start-flash" class="primary big">Flashcards<span class="btn-sub">flip, learn the kotoba</span></button>
+    <button id="btn-start-quiz" class="secondary big">Quiz<span class="btn-sub">multiple choice, tap the answer</span></button>
+  </section>
+
+  <!-- Flashcards -->
+  <section id="view-flash" hidden>
+    <div class="study-head">
+      <button class="back" data-home>&larr; Sets</button>
+      <span id="flash-title" class="study-title"></span>
+      <span id="flash-progress" class="muted"></span>
+    </div>
+    <button id="flash-card" class="flash-card">
+      <span id="flash-front">
+        <span id="flash-badge" class="badge"></span>
+        <span id="flash-kanji" class="flash-kanji"></span>
+        <span class="tap-hint">Tap to flip</span>
+      </span>
+      <span id="flash-back" hidden></span>
+    </button>
+    <div id="flash-actions" class="flash-actions" hidden>
+      <button id="btn-dunno" class="dunno">Don&rsquo;t know</button>
+      <button id="btn-know" class="know">Know</button>
+    </div>
+    <p id="flash-hint" class="muted center">Tap the card to see readings, meaning and kotoba.</p>
+  </section>
+
+  <!-- Multiple-choice quiz -->
+  <section id="view-quiz" hidden>
+    <div class="study-head">
+      <button class="back" data-home>&larr; Sets</button>
+      <span id="quiz-title" class="study-title"></span>
+      <span id="quiz-progress" class="muted"></span>
+    </div>
+    <p id="quiz-kind" class="quiz-kind"></p>
+    <div id="quiz-prompt" class="quiz-prompt"></div>
+    <div id="quiz-choices" class="choices"></div>
+    <div id="quiz-feedback" class="feedback" hidden></div>
+    <button id="btn-quiz-next" class="primary big" hidden>Next</button>
+  </section>
+
+  <!-- Results -->
+  <section id="view-result" hidden>
+    <h2 id="result-title" class="center"></h2>
+    <div id="result-body" class="center"></div>
+    <button id="btn-result-again" class="primary big">Play again</button>
+    <button id="btn-result-review" class="secondary big" hidden>Review missed</button>
+    <button class="secondary big" data-home>Back to sets</button>
+  </section>
+</main>
+
+<footer>Data: <em>Basic Kanji 320</em>, Meguro Language Center (MLC), via kanjistudy54 &middot; progress is saved on this device only</footer>
+
+<script src="data/kanji-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

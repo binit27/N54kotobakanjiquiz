@@ -1,0 +1,14 @@
+{
+  "name": "n54kotobakanjiquiz",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MLC Basic Kanji 320 kotoba flashcards and multiple-choice quiz, in sets of 10 in book order",
+  "scripts": {
+    "validate": "node tools/validate.mjs",
+    "test": "node tools/validate.mjs && node tools/smoke-test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}
