@@ -26,6 +26,13 @@
     });
   })();
 
+  /* Kanji marked ◆ (diamond) in the MLC book: not necessary for JLPT N5/N4
+     preparation (56 kanji, derived from mlckanji.md where ◆ precedes the
+     kanji it marks). Excluded from vocab-kanji inclusion; head entries in
+     the 320 are unaffected. */
+  var DIAMOND_KANJI = String.fromCharCode(0x8a95,0x5fd9,0x5bcc,0x58eb,0x7a93,0x7d66,0x5f53,0x6b73,0x6027,0x5931,0x793c,0x969b,0x95a2,0x5104,0x6d17,0x6700,0x679a,0x7533,0x8b70,0x8449,0x6563,0x6e2f,0x80fd,0x914d,0x71b1,0x5316,0x6cd5,0x6388,0x7531,0x7121,0x4e73,0x8c5a,0x756a,0x99d0,0x9707,0x7f8e,0x8853,0x4fe1,0x53f7,0x5c04,0x5438,0x9000,0x5bbf,0x80b2,0x4e88,0x5fa9,0x5cb8,0x52d9,0x75db,0x5352,0x7d1a,0x4ed8,0x5ff5,0x6cca,0x6fef,0x5371);
+  function isDiamond(ch) { return DIAMOND_KANJI.indexOf(ch) !== -1; }
+
   var SET_SIZE = 10;
   var SET_COUNT = Math.ceil(ENTRIES.length / SET_SIZE); // 32
   var STORE_KEY = "n54kotobakanjiquiz-v1";
@@ -145,6 +152,24 @@
   }
 
   /* ---------- mode chooser ---------- */
+  /* Kanji beyond a deck's own entries that appear inside vocab filed under
+     those entries (the book's per-kanji word lists), in book order.
+     Diamond kanji are excluded. */
+  function setVocabKanji(entries) {
+    var own = {}, seen = {}, out = [];
+    entries.forEach(function (e) { own[e.kanji] = true; });
+    entries.forEach(function (e) {
+      (e.vocab || []).forEach(function (v) {
+        v.w.split("").forEach(function (ch) {
+          if (BY_KANJI[ch] && !own[ch] && !isDiamond(ch) && !seen[ch]) {
+            seen[ch] = true; out.push(BY_KANJI[ch]);
+          }
+        });
+      });
+    });
+    out.sort(function (a, b) { return a.n - b.n; });
+    return out;
+  }
   function openMode(d) {
     deck = d;
     deck._entries = deckEntries(d);
@@ -162,6 +187,14 @@
       else if (st.flashDone) best = "Flashcards finished — try the quiz!";
     }
     $("#mode-best").textContent = best;
+    var extraKanji = d.kind === "set" ? setVocabKanji(deck._entries) : [];
+    var vocabEl = $("#mode-vocab");
+    vocabEl.hidden = !extraKanji.length;
+    vocabEl.textContent = extraKanji.length
+      ? "In this set's words: " + extraKanji.map(function (c) {
+          return c.kanji + " " + primaryReading(c) + " " + c.meaning;
+        }).join(" · ")
+      : "";
     showView("view-mode");
   }
 
@@ -263,7 +296,7 @@
   function wordKanjiEntries(w) {
     var out = [], seen = {};
     w.split("").forEach(function (ch) {
-      if (BY_KANJI[ch] && !seen[ch]) { seen[ch] = true; out.push(BY_KANJI[ch]); }
+      if (BY_KANJI[ch] && !isDiamond(ch) && !seen[ch]) { seen[ch] = true; out.push(BY_KANJI[ch]); }
     });
     return out;
   }
@@ -278,8 +311,11 @@
   /* All vocab containing this kanji, best first. Eligibility is by word
      content, wherever the word happens to be filed in the dataset. */
   function vocabCandidates(entry, deckSet) {
+    var filedKeys = {};
+    (entry.vocab || []).forEach(function (v) { filedKeys[v.w + "\u0000" + v.r] = true; });
     var list = ALL_VOCAB.filter(function (v) {
-      return usableVocab(v) && v.w.indexOf(entry.kanji) !== -1;
+      return usableVocab(v) &&
+        (v.w.indexOf(entry.kanji) !== -1 || filedKeys[v.w + "\u0000" + v.r]);
     });
     list = shuffle(list);
     list.sort(function (a, b) { return vocabScore(b, deckSet) - vocabScore(a, deckSet); });
@@ -311,9 +347,16 @@
   function buildQuestions(entries) {
     var deckSet = {};
     entries.forEach(function (e) { deckSet[e.kanji] = true; });
-    /* Set pool: every usable vocab containing at least one kanji from this deck. */
+    /* Set pool: every usable vocab containing at least one kanji from this
+       deck, plus every usable vocab filed under this deck's entries. */
+    var deckFiledKeys = {};
+    entries.forEach(function (e) {
+      (e.vocab || []).forEach(function (v) { deckFiledKeys[v.w + "\u0000" + v.r] = true; });
+    });
     var pool = ALL_VOCAB.filter(function (v) {
-      return usableVocab(v) && v.w.split("").some(function (ch) { return deckSet[ch]; });
+      return usableVocab(v) &&
+        (deckFiledKeys[v.w + "\u0000" + v.r] ||
+         v.w.split("").some(function (ch) { return deckSet[ch]; }));
     });
     var usedWords = {};
     return entries.map(function (e) {

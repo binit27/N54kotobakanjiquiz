@@ -100,6 +100,17 @@ console.log("\nquiz: set 1 — kana choices, keys 1-4, auto-advance");
 }
 const set1Kanji = new Set(DATA.entries.slice(0, 10).map((e) => e.kanji));
 const allKanji = new Set(DATA.entries.map((e) => e.kanji));
+/* Extra vocab kanji filed under set 1: in the 320, beyond the head 10.
+   (Outside-320 component kanji are all diamond-marked in the book.) */
+const set1ExtraVocabKanji = new Set();
+DATA.entries.slice(0, 10).forEach((e) => (e.vocab || []).forEach((v) => {
+  [...v.w].forEach((ch) => {
+    if (allKanji.has(ch) && !set1Kanji.has(ch)) set1ExtraVocabKanji.add(ch);
+  });
+}));
+const set1FiledWords = new Set(
+  DATA.entries.slice(0, 10).flatMap((e) => (e.vocab || []).map((v) => v.w))
+);
 const allReadings = new Set();
 DATA.entries.forEach((e) => {
   (e.kun || []).forEach((r) => allReadings.add(r.t));
@@ -116,7 +127,8 @@ function checkQuestion(i) {
   });
   const p = promptMain();
   const isSingle = p.length === 1 && set1Kanji.has(p);
-  const isVocab = p.length > 1 && [...p].some((ch) => set1Kanji.has(ch));
+  const isVocab = p.length > 1 &&
+    (set1FiledWords.has(p) || [...p].some((ch) => set1Kanji.has(ch)));
   ok(isSingle || isVocab, `Q${i + 1} prompt is a set kanji or its vocab`, p);
   if (isVocab) {
     ok(!seenVocabPrompts.has(p), `Q${i + 1} vocab prompt not repeated`, p);
@@ -124,6 +136,11 @@ function checkQuestion(i) {
   }
 }
 openSet(1);
+ok(set1ExtraVocabKanji.size === 7, "set 1 has 7 extra vocab kanji",
+  String(set1ExtraVocabKanji.size));
+set1ExtraVocabKanji.forEach((ch) => {
+  ok($("#mode-vocab").textContent.includes(ch), "mode screen lists a set 1 vocab kanji");
+});
 click($("#btn-start-quiz"), "quiz button exists");
 ok(visible("view-quiz"), "quiz view shows");
 // Q1 by keyboard: correct key -> feedback -> auto-advance after 800ms.

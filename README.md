@@ -15,7 +15,9 @@ Live site: https://binit27.github.io/N54kotobakanjiquiz/
   kotoba built from the set's kanji (e.g. 手紙 tegami, from 手+紙）. All choices are kana
   readings — no English options — so you practice reading, not just meaning. Feedback
   decomposes compound words into their kanji. Keys `1`–`4` also select answers; a correct
-  answer advances automatically, a wrong one stays for the explanation.
+  answer advances automatically, a wrong one stays for the explanation. Each set screen also
+  lists the extra kanji that appear in that set's words — excluding the book's diamond-marked
+  kanji (◆, beyond JLPT N4 preparation).
 - **Review missed.** Anything you miss (in either mode) goes into a review deck you can
   drill from the home screen until it sticks.
 
