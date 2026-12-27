@@ -17,7 +17,8 @@ Live site: https://binit27.github.io/N54kotobakanjiquiz/
   word. All choices are kana readings — no English options — so you practice reading, not
   just meaning. A set kanji that never appears inside any word still gets one single-kanji
   question. Feedback decomposes compound words into their kanji. Keys `1`–`4` also select
-  answers; a correct answer advances automatically, a wrong one stays for the explanation.
+  answers; a correct answer advances automatically, a wrong one stays for the explanation
+until Enter (or the Next button) moves on.
   Each set screen also lists the extra kanji that appear in that set's words — excluding the
   book's diamond-marked kanji (◆, beyond JLPT N4 preparation).
 - **Review missed.** Anything you miss (in either mode) goes into a review deck you can

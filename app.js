@@ -432,6 +432,7 @@
       box.appendChild(b);
     });
     quiz.answered = false;
+    quiz.lastRight = null;
     var fb = $("#quiz-feedback");
     fb.hidden = true; fb.innerHTML = "";
     $("#btn-quiz-next").hidden = true;
@@ -444,6 +445,7 @@
     if (quiz.answered) return;
     quiz.answered = true;
     var right = btn.dataset.correct === "true";
+    quiz.lastRight = right;
     var buttons = $("#quiz-choices").querySelectorAll(".choice");
     buttons.forEach(function (b) {
       b.disabled = true;
@@ -531,8 +533,20 @@
     renderQuestion();
   });
   document.addEventListener("keydown", function (e) {
-    if (!quiz || quiz.answered || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!quiz || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (document.getElementById("view-quiz").hidden) return;
+    if (e.key === "Enter") {
+      /* After a wrong answer the feedback stays until Enter (or Next).
+         preventDefault stops a focused button from also firing. */
+      if (quiz.answered && quiz.lastRight === false) {
+        e.preventDefault();
+        clearQuizTimer();
+        quiz.idx++;
+        renderQuestion();
+      }
+      return;
+    }
+    if (quiz.answered) return;
     var idx = ["1", "2", "3", "4"].indexOf(e.key);
     if (idx === -1) return;
     var btn = $("#quiz-choices").querySelectorAll(".choice")[idx];

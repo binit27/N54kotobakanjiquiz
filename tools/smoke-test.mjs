@@ -194,8 +194,13 @@ ok(fallback1.length === 0, "every set 1 kanji appears in a pool word (no fallbac
 ok($("#quiz-progress").textContent.includes(`/ ${expectedQ1}`),
   `quiz length is all its kotoba (${expectedQ1} = pool ${pool1.length} + fallback ${fallback1.length})`,
   $("#quiz-progress").textContent);
-// Q1 by keyboard: correct key -> feedback -> auto-advance after 800ms.
+// Enter before answering does nothing.
 checkQuestion(0);
+pressKey("Enter");
+ok($("#quiz-feedback").hidden, "Enter before answering does nothing");
+ok($("#quiz-progress").textContent.includes("Q 1"), "still on Q1 after Enter",
+  $("#quiz-progress").textContent);
+// Q1 by keyboard: correct key -> feedback -> auto-advance after 800ms.
 pressKey(String($$(".choice").findIndex((c) => c.dataset.correct === "true") + 1));
 ok(!$("#quiz-feedback").hidden, "Q1 feedback after key press");
 await sleep(950);
@@ -209,7 +214,11 @@ ok(!$("#quiz-feedback").hidden, "Q2 feedback after wrong key");
 await sleep(950);
 ok($("#quiz-progress").textContent.includes("Q 2"), "wrong answer does not auto-advance",
   $("#quiz-progress").textContent);
-click($("#btn-quiz-next"), "Next after wrong answer");
+// Enter moves on after a wrong answer.
+pressKey("Enter");
+ok($("#quiz-progress").textContent.includes("Q 3"), "Enter advances after a wrong answer",
+  $("#quiz-progress").textContent);
+ok($("#quiz-feedback").hidden, "feedback cleared on the next question");
 // Q3 onwards by click (immediate Next cancels the auto-advance timer).
 // Correct answers mark their kanji known, which can clear Q2's miss.
 const clearedBy = new Set();
